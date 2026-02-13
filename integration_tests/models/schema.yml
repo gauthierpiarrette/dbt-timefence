@@ -1,0 +1,81 @@
+version: 2
+
+models:
+  # --- Pass cases: these generic tests should all PASS ---
+
+  - name: stg_clean_events
+    data_tests:
+      - timefence.no_temporal_leakage:
+          arguments:
+            feature_time: feature_time
+            label_time: label_time
+
+      - timefence.no_temporal_leakage:
+          arguments:
+            feature_time: feature_time
+            label_time: label_time
+            embargo_datepart: day
+            embargo_interval: 1
+
+  - name: stg_no_future_timestamps
+    columns:
+      - name: event_time
+        data_tests:
+          - timefence.no_future_timestamps
+
+  - name: stg_same_types
+    data_tests:
+      - timefence.temporal_types_compatible:
+          arguments:
+            columns: ['ts_col_a', 'ts_col_b']
+
+  # Embargo edge: clean without embargo, leaky with 1-day embargo
+  - name: stg_embargo_edge_events
+    data_tests:
+      - timefence.no_temporal_leakage:
+          arguments:
+            feature_time: feature_time
+            label_time: label_time
+
+      - timefence.no_temporal_leakage:
+          arguments:
+            feature_time: feature_time
+            label_time: label_time
+            embargo_datepart: day
+            embargo_interval: 1
+          config:
+            tags: ['expect_fail']
+
+  # --- Expect-fail cases: these tests should FAIL (tagged for separate CI step) ---
+
+  - name: stg_leaky_events
+    data_tests:
+      - timefence.no_temporal_leakage:
+          arguments:
+            feature_time: feature_time
+            label_time: label_time
+          config:
+            tags: ['expect_fail']
+
+  - name: stg_future_timestamps
+    columns:
+      - name: event_time
+        data_tests:
+          - timefence.no_future_timestamps:
+              config:
+                tags: ['expect_fail']
+
+  - name: stg_mixed_types
+    data_tests:
+      - timefence.temporal_types_compatible:
+          arguments:
+            columns: ['ts_col', 'date_col']
+          config:
+            tags: ['expect_fail']
+
+      # Misspelled column — should fail with NOT FOUND (tests BUG 3 fix)
+      - timefence.temporal_types_compatible:
+          arguments:
+            columns: ['ts_col', 'typo_col']
+          config:
+            tags: ['expect_fail']
