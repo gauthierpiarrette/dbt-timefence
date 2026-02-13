@@ -1,0 +1,87 @@
+version: 2
+
+macros:
+  # --- Generic Tests ---
+
+  - name: test_no_temporal_leakage
+    description: >
+      Detects temporal leakage by flagging rows where a feature timestamp is
+      at or after the label timestamp minus an optional embargo window.
+      Zero false positives — if the data has leaky rows, it has leaky rows.
+    arguments:
+      - name: model
+        type: Relation
+        description: The model being tested (automatically provided by dbt).
+      - name: feature_time
+        type: string
+        description: Column name containing the feature timestamp.
+      - name: label_time
+        type: string
+        description: Column name containing the label/target timestamp.
+      - name: embargo_datepart
+        type: string
+        description: "Date part for the embargo window (default: 'day'). Accepts: day, hour, minute, second."
+      - name: embargo_interval
+        type: integer
+        description: "Number of dateparts to subtract as embargo buffer (default: 0)."
+
+  - name: test_temporal_types_compatible
+    description: >
+      Verifies that all specified columns share the same temporal type category.
+      Catches silent type coercions such as TIMESTAMPTZ compared to DATE that
+      can cause subtle bugs in temporal joins and windowed aggregations.
+      Runs at Jinja compile time using adapter.get_columns_in_relation().
+    arguments:
+      - name: model
+        type: Relation
+        description: The model being tested (automatically provided by dbt).
+      - name: columns
+        type: list
+        description: List of column names that should all be the same temporal type.
+
+  - name: test_no_future_timestamps
+    description: >
+      Asserts that no values in the specified column are in the future relative
+      to a reference time. Catches cases where getdate()/now() was used at query
+      time, producing timestamps that leak current time into feature pipelines.
+    arguments:
+      - name: model
+        type: Relation
+        description: The model being tested (automatically provided by dbt).
+      - name: column_name
+        type: string
+        description: The timestamp column to check (automatically provided when test is defined at column level).
+      - name: reference_time
+        type: string
+        description: "Optional SQL expression for the reference cutoff. Defaults to current_timestamp. Must be a valid SQL expression (e.g., \"cast('2024-06-01' as timestamp)\")."
+
+  # --- Macros ---
+
+  - name: pit_join
+    description: >
+      Point-in-time correct join using ROW_NUMBER. For each row in the left
+      model (labels), finds the most recent row in the right model (features)
+      that is strictly before left_time minus embargo, matching on entity_key.
+      Works on all warehouses.
+    arguments:
+      - name: left_model
+        type: Relation
+        description: "ref() to the left (labels/targets) table."
+      - name: right_model
+        type: Relation
+        description: "ref() to the right (features) table."
+      - name: entity_key
+        type: string or list
+        description: "Join key column name (string) or list of column names for composite keys."
+      - name: left_time
+        type: string
+        description: "Column name for the label timestamp in the left model."
+      - name: right_time
+        type: string
+        description: "Column name for the feature timestamp in the right model."
+      - name: embargo_datepart
+        type: string
+        description: "Date part for embargo window (default: 'day')."
+      - name: embargo_interval
+        type: integer
+        description: "Number of dateparts for embargo (default: 0)."
