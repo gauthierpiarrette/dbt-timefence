@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  integration-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install dbt-core dbt-duckdb
+
+      - name: Install dbt packages
+        working-directory: integration_tests
+        run: dbt deps
+
+      - name: Build and test (happy path)
+        working-directory: integration_tests
+        run: dbt build --exclude tag:expect_fail
+
+      - name: Verify expected-fail tests correctly detect problems
+        working-directory: integration_tests
+        run: |
+          if dbt test --select tag:expect_fail 2>&1; then
+            echo "::error::Tests tagged expect_fail should have failed but passed"
+            exit 1
+          else
+            echo "Tests tagged expect_fail correctly failed -- this is expected"
+            exit 0
+          fi
